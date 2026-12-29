@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Jarvis AI</string>
+    <string name="accessibility_service_description">Allows Jarvis AI to perform hands-free voice actions like Home, Back, Recents, Scroll, Screenshot, Lock Screen, Tap by text, and Read Screen when you ask.</string>
+    <string name="wake_channel_name">Jarvis Wake Word Service</string>
+    <string name="orb_channel_name">Jarvis Floating Orb</string>
+    <string name="reminder_channel_name">Jarvis Reminders</string>
+</resources>
