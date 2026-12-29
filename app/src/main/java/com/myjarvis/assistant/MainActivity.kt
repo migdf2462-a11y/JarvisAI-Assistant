@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 val notes by viewModel.notes.collectAsState()
                 val diagnostics by viewModel.diagnostics.collectAsState()
                 val geminiTestResult by viewModel.geminiTestResult.collectAsState()
+                val discoveredChatModels by viewModel.discoveredChatModels.collectAsState()
                 val isLocked by viewModel.isLocked.collectAsState()
                 val lockError by viewModel.lockError.collectAsState()
                 val rmsLevel by viewModel.voiceManager.rmsLevel.collectAsState()
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
                                     settings = settings,
                                     diagnostics = diagnostics,
                                     geminiTestResult = geminiTestResult,
+                                    discoveredModels = discoveredChatModels,
                                     availableVoices = availableVoices,
                                     activeVoiceLabel = activeVoiceLabel,
                                     onUpdateSettings = { viewModel.updateSettings(it) },

@@ -3,6 +3,7 @@ package com.myjarvis.assistant.core
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -18,6 +19,7 @@ import com.myjarvis.assistant.data.VoiceInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 import java.util.Locale
 
 class VoiceManager(
@@ -30,6 +32,7 @@ class VoiceManager(
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var mediaPlayer: MediaPlayer? = null
     private var soundPool: SoundPool? = null
     private var bootChimeId = 0
     private var listenChimeId = 0
@@ -321,12 +324,62 @@ class VoiceManager(
         engine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "jarvis_${System.currentTimeMillis()}")
     }
 
+    fun playAudioBytes(wavOrMp3Bytes: ByteArray, voiceLabel: String = "Gemini Neural Cute"): Boolean {
+        return runCatching {
+            stopSpeaking()
+            val isMp3 = wavOrMp3Bytes.size >= 3 &&
+                ((wavOrMp3Bytes[0] == 'I'.code.toByte() && wavOrMp3Bytes[1] == 'D'.code.toByte()) ||
+                    (wavOrMp3Bytes[0] == 0xFF.toByte() && (wavOrMp3Bytes[1].toInt() and 0xE0) == 0xE0))
+            val tempFile = File.createTempFile("jarvis_neural_", if (isMp3) ".mp3" else ".wav", context.cacheDir)
+            tempFile.writeBytes(wavOrMp3Bytes)
+
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                setDataSource(tempFile.absolutePath)
+                setOnPreparedListener { mp ->
+                    _activeVoiceLabel.value = voiceLabel
+                    onSpeakingChanged(true)
+                    mp.start()
+                }
+                setOnCompletionListener { mp ->
+                    onSpeakingChanged(false)
+                    runCatching { mp.release() }
+                    runCatching { tempFile.delete() }
+                    if (mediaPlayer === mp) mediaPlayer = null
+                }
+                setOnErrorListener { mp, _, _ ->
+                    onSpeakingChanged(false)
+                    runCatching { mp.release() }
+                    runCatching { tempFile.delete() }
+                    if (mediaPlayer === mp) mediaPlayer = null
+                    true
+                }
+                prepareAsync()
+            }
+            mediaPlayer = player
+            true
+        }.getOrDefault(false)
+    }
+
     fun stopSpeaking() {
+        runCatching {
+            mediaPlayer?.let { mp ->
+                if (mp.isPlaying) mp.stop()
+                mp.release()
+            }
+        }
+        mediaPlayer = null
         runCatching { tts?.stop() }
         onSpeakingChanged(false)
     }
 
     fun release() {
+        stopSpeaking()
         offlineVosk.release()
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null

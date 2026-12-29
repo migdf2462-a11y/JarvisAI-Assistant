@@ -16,10 +16,18 @@ enum class AssistantLanguage(val code: String, val displayName: String, val sttL
 }
 
 enum class VoicePreset(val code: String, val displayName: String, val rate: Float, val pitch: Float) {
-    CUTE_HINDI("cute_hindi", "Pyari Hindi", 0.96f, 1.16f),
-    SOFT_WARM("soft_warm", "Soft Warm", 0.92f, 1.07f),
+    CUTE_HINDI("cute_hindi", "Pyari Hindi", 0.96f, 1.18f),
+    SOFT_WARM("soft_warm", "Soft Warm", 0.92f, 1.08f),
     CLASSIC_JARVIS("classic", "Classic", 1.02f, 0.90f),
-    CUSTOM("custom", "Custom", 0.98f, 1.12f)
+    CUSTOM("custom", "Custom", 0.98f, 1.14f)
+}
+
+enum class GeminiNeuralVoice(val voiceId: String, val displayName: String, val styleHint: String) {
+    LEDA("Leda", "Leda • Cute", "very cute, sweet, cheerful, playful and warm young Indian woman"),
+    AOEDE("Aoede", "Aoede • Sweet", "sweet, soft, breezy, affectionate and friendly young Indian woman"),
+    ZEPHYR("Zephyr", "Zephyr • Bright", "bright, energetic, happy, cute and clear young woman"),
+    SULAFAT("Sulafat", "Sulafat • Warm", "warm, gentle, caring, calm and soothing Indian woman"),
+    KORE("Kore", "Kore • Clear", "clear, crisp, polite, friendly young woman")
 }
 
 enum class SttEngineMode(val code: String, val displayName: String) {
@@ -42,7 +50,7 @@ data class ChatMessage(
     val isUser: Boolean,
     val timestamp: Long = System.currentTimeMillis(),
     val actionBadge: String? = null,
-    val source: String = "local" // "local", "gemini", "action"
+    val source: String = "local"
 )
 
 data class ReminderItem(
@@ -64,7 +72,10 @@ data class JarvisSettings(
     val bossName: String = "Boss",
     val wakeWord: String = "jarvis",
     val geminiApiKey: String = "",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-flash-latest",
+    val geminiTtsModel: String = "gemini-3.8-flash-lite-tts",
+    val useGeminiNeuralTts: Boolean = true,
+    val geminiNeuralVoice: GeminiNeuralVoice = GeminiNeuralVoice.LEDA,
     val language: AssistantLanguage = AssistantLanguage.HINGLISH,
     val voicePreset: VoicePreset = VoicePreset.CUTE_HINDI,
     val selectedVoiceName: String = "",

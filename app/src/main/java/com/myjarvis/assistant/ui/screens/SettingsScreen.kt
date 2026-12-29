@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myjarvis.assistant.data.AssistantLanguage
 import com.myjarvis.assistant.data.DiagnosticItem
+import com.myjarvis.assistant.data.GeminiNeuralVoice
 import com.myjarvis.assistant.data.JarvisSettings
 import com.myjarvis.assistant.data.SttEngineMode
 import com.myjarvis.assistant.data.VoiceInfo
@@ -59,6 +60,7 @@ fun SettingsScreen(
     settings: JarvisSettings,
     diagnostics: List<DiagnosticItem>,
     geminiTestResult: String?,
+    discoveredModels: List<String>,
     availableVoices: List<VoiceInfo>,
     activeVoiceLabel: String,
     onUpdateSettings: ((JarvisSettings) -> JarvisSettings) -> Unit,
@@ -78,7 +80,11 @@ fun SettingsScreen(
     var pinDraft by remember { mutableStateOf("") }
     var voicePassDraft by remember(settings.voicePassphrase) { mutableStateOf(settings.voicePassphrase) }
 
-    val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+    val models = remember(discoveredModels) {
+        discoveredModels.ifEmpty {
+            listOf("gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+        }.take(4)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -91,14 +97,14 @@ fun SettingsScreen(
         item {
             Column {
                 Text(
-                    text = "SYSTEM CONFIG v2.0",
+                    text = "SYSTEM CONFIG v3.0",
                     color = JarvisColors.Cyan,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 2.sp
                 )
                 Text(
-                    text = "Bundled Vosk Offline Hindi STT + Sweet Hindi TTS + AES-256 Keystore",
+                    text = "Live Gemini 3.x Auto-Detect + Studio Cute Neural Voice + Offline Vosk HI",
                     color = JarvisColors.TextMuted,
                     fontSize = 11.sp
                 )
@@ -133,7 +139,55 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Text("Voice Tone Preset", color = JarvisColors.TextSecondary, fontSize = 11.sp)
+                SettingToggle(
+                    "Real Cute AI Voice (Gemini Neural)",
+                    "Studio-quality sweet Hindi girl voice using your API key",
+                    settings.useGeminiNeuralTts
+                ) { v ->
+                    onUpdateSettings { it.copy(useGeminiNeuralTts = v) }
+                }
+                if (settings.useGeminiNeuralTts) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Neural Voice Character (tap to test)", color = JarvisColors.TextSecondary, fontSize = 10.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        GeminiNeuralVoice.entries.chunked(3).forEach { rowVoices ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowVoices.forEach { nv ->
+                                    val active = settings.geminiNeuralVoice == nv
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (active) JarvisColors.CyanDim else JarvisColors.Background,
+                                        border = BorderStroke(1.dp, if (active) JarvisColors.Cyan else JarvisColors.Border),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                onUpdateSettings { it.copy(geminiNeuralVoice = nv) }
+                                                onTestVoice()
+                                            }
+                                    ) {
+                                        Text(
+                                            text = nv.displayName,
+                                            color = if (active) JarvisColors.Cyan else JarvisColors.TextSecondary,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "TTS Model: ${settings.geminiTtsModel}",
+                        color = JarvisColors.TextMuted,
+                        fontSize = 9.sp
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text("Offline Android Voice Preset (fallback)", color = JarvisColors.TextSecondary, fontSize = 11.sp)
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(VoicePreset.CUTE_HINDI, VoicePreset.SOFT_WARM, VoicePreset.CLASSIC_JARVIS).forEach { preset ->
@@ -267,36 +321,43 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("Select Model", color = JarvisColors.TextSecondary, fontSize = 11.sp)
+                Text("Live Model (auto-updated when you test your key)", color = JarvisColors.TextSecondary, fontSize = 11.sp)
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    models.forEach { m ->
-                        val active = settings.geminiModel == m
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) JarvisColors.CyanDim else JarvisColors.Background,
-                            border = BorderStroke(1.dp, if (active) JarvisColors.Cyan else JarvisColors.Border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { onUpdateSettings { it.copy(geminiModel = m) } }
-                        ) {
-                            Text(
-                                text = m.removePrefix("gemini-"),
-                                color = if (active) JarvisColors.Cyan else JarvisColors.TextSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    models.chunked(2).forEach { rowModels ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowModels.forEach { m ->
+                                val active = settings.geminiModel == m
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) JarvisColors.CyanDim else JarvisColors.Background,
+                                    border = BorderStroke(1.dp, if (active) JarvisColors.Cyan else JarvisColors.Border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onUpdateSettings { it.copy(geminiModel = m) } }
+                                ) {
+                                    Text(
+                                        text = m.removePrefix("gemini-"),
+                                        color = if (active) JarvisColors.Cyan else JarvisColors.TextSecondary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { onUpdateSettings { it.copy(geminiApiKey = apiKeyDraft.trim()) } },
+                        onClick = {
+                            onUpdateSettings { it.copy(geminiApiKey = apiKeyDraft.trim()) }
+                            onTestGemini()
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisColors.Cyan, contentColor = Color(0xFF001A22)),
                         modifier = Modifier.weight(1f)
-                    ) { Text("Save Key", fontWeight = FontWeight.Bold) }
+                    ) { Text("Save & Detect", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
 
                     OutlinedButton(
                         onClick = {
@@ -305,7 +366,7 @@ fun SettingsScreen(
                         },
                         border = BorderStroke(1.dp, JarvisColors.Cyan),
                         modifier = Modifier.weight(1f)
-                    ) { Text("Test AI", color = JarvisColors.Cyan) }
+                    ) { Text("Test AI", color = JarvisColors.Cyan, fontSize = 12.sp) }
                 }
                 if (!geminiTestResult.isNullOrBlank()) {
                     Spacer(Modifier.height(6.dp))

@@ -65,6 +65,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val _geminiTestResult = MutableStateFlow<String?>(null)
     val geminiTestResult: StateFlow<String?> = _geminiTestResult.asStateFlow()
 
+    private val _discoveredChatModels = MutableStateFlow(
+        listOf("gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+    )
+    val discoveredChatModels: StateFlow<List<String>> = _discoveredChatModels.asStateFlow()
+
     private val _isLocked = MutableStateFlow(_settings.value.bossLockEnabled && storage.hasBossPin())
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
@@ -171,9 +176,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     history = _messages.value.dropLast(1),
                     settings = currentSettings
                 )
+                if (!aiResp.resolvedModel.isNullOrBlank() && aiResp.resolvedModel != _settings.value.geminiModel) {
+                    updateSettings { it.copy(geminiModel = aiResp.resolvedModel) }
+                }
                 if (aiResp.error != null) {
-                    val fallback = "माफ़ कीजिए ${_settings.value.bossName}, Gemini अभी कनेक्ट नहीं हो पाया। ऑफलाइन कमांड बिल्कुल ठीक चल रहे हैं!"
-                    reply(fallback, badge = "AI OFFLINE", source = "local", stateAfter = JarvisState.ERROR)
+                    val fallback = "माफ़ कीजिए ${_settings.value.bossName}, Gemini अभी कनेक्ट नहीं हो पाया (${aiResp.error})। Settings में 'Test & Auto-Detect' दबाएँ!"
+                    reply(fallback, badge = "AI ERROR", source = "local", stateAfter = JarvisState.ERROR)
                 } else if (aiResp.suggestedCommand != null) {
                     executeParsedCommand(aiResp.suggestedCommand, customReply = aiResp.reply, source = "gemini")
                 } else {
@@ -248,6 +256,37 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun speakWithCurrentSettings(text: String) {
         val s = _settings.value
+        if (s.useGeminiNeuralTts && s.geminiApiKey.isNotBlank()) {
+            viewModelScope.launch {
+                val (wavBytes, usedTtsModel) = geminiClient.synthesizeSpeech(
+                    text = text,
+                    apiKey = s.geminiApiKey,
+                    preferredTtsModel = s.geminiTtsModel,
+                    voice = s.geminiNeuralVoice
+                )
+                if (wavBytes != null) {
+                    if (!usedTtsModel.isNullOrBlank() && usedTtsModel != _settings.value.geminiTtsModel) {
+                        updateSettings { it.copy(geminiTtsModel = usedTtsModel) }
+                    }
+                    val played = voiceManager.playAudioBytes(
+                        wavBytes,
+                        "Gemini Neural • ${s.geminiNeuralVoice.displayName}"
+                    )
+                    if (played) return@launch
+                }
+                // Graceful offline/error fallback to Android TTS
+                voiceManager.speak(
+                    text = text,
+                    language = s.language,
+                    rate = s.speechRate,
+                    pitch = s.speechPitch,
+                    preferredVoiceName = s.selectedVoiceName,
+                    preferCuteFemale = s.voicePreset != VoicePreset.CLASSIC_JARVIS
+                )
+            }
+            return
+        }
+
         voiceManager.speak(
             text = text,
             language = s.language,
@@ -260,7 +299,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun previewVoice(sampleText: String? = null) {
         val s = _settings.value
-        val msg = sampleText ?: "नमस्ते ${s.bossName}! मैं ${s.assistantName} हूँ, आपकी प्यारी ऑफलाइन AI असिस्टेंट। कैसी लगी मेरी आवाज़?"
+        val msg = sampleText ?: "अरे वाह ${s.bossName}! मैं ${s.assistantName} हूँ। अब मेरी आवाज़ बिल्कुल असली, प्यारी और मीठी लग रही है ना?"
         speakWithCurrentSettings(msg)
     }
 
@@ -381,9 +420,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun testGeminiConnection() {
         val s = _settings.value
-        _geminiTestResult.value = "Testing..."
+        _geminiTestResult.value = "Detecting live models..."
         viewModelScope.launch {
-            val (ok, msg) = geminiClient.testConnection(s.geminiApiKey, s.geminiModel)
+            val (ok, msg, discovered) = geminiClient.testConnection(s.geminiApiKey, s.geminiModel)
+            if (discovered != null && discovered.chatModels.isNotEmpty()) {
+                _discoveredChatModels.value = discovered.chatModels
+                val bestChat = if (s.geminiModel in discovered.chatModels) s.geminiModel else (discovered.bestChatModel ?: s.geminiModel)
+                val bestTts = discovered.bestTtsModel ?: s.geminiTtsModel
+                updateSettings { it.copy(geminiModel = bestChat, geminiTtsModel = bestTts) }
+            }
             _geminiTestResult.value = if (ok) "OK: $msg" else "Error: $msg"
             refreshDiagnostics()
         }

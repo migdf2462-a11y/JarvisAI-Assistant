@@ -27,16 +27,29 @@ class JarvisStorage(context: Context) {
         val voicePreset = VoicePreset.entries.firstOrNull { it.code == presetCode }
             ?: VoicePreset.CUTE_HINDI
 
+        val neuralVoiceId = prefs.getString(KEY_GEMINI_NEURAL_VOICE, GeminiNeuralVoice.LEDA.voiceId)
+        val neuralVoice = GeminiNeuralVoice.entries.firstOrNull { it.voiceId.equals(neuralVoiceId, true) }
+            ?: GeminiNeuralVoice.LEDA
+
         val sttCode = prefs.getString(KEY_STT_ENGINE, SttEngineMode.AUTO_HYBRID.code)
         val sttEngine = SttEngineMode.entries.firstOrNull { it.code == sttCode }
             ?: SttEngineMode.AUTO_HYBRID
+
+        // Auto-migrate deprecated Gemini 1.5 / 2.5 defaults to live alias
+        val savedModel = prefs.getString(KEY_GEMINI_MODEL, "gemini-flash-latest").orEmpty()
+        val effectiveModel = if (savedModel.isBlank() || savedModel == "gemini-2.5-flash" || savedModel == "gemini-1.5-flash" || savedModel == "gemini-2.0-flash") {
+            "gemini-flash-latest"
+        } else savedModel
 
         return JarvisSettings(
             assistantName = prefs.getString(KEY_ASSISTANT_NAME, "Jarvis") ?: "Jarvis",
             bossName = prefs.getString(KEY_BOSS_NAME, "Boss") ?: "Boss",
             wakeWord = prefs.getString(KEY_WAKE_WORD, "jarvis") ?: "jarvis",
             geminiApiKey = rawKey,
-            geminiModel = prefs.getString(KEY_GEMINI_MODEL, "gemini-2.5-flash") ?: "gemini-2.5-flash",
+            geminiModel = effectiveModel,
+            geminiTtsModel = prefs.getString(KEY_GEMINI_TTS_MODEL, "gemini-3.8-flash-lite-tts") ?: "gemini-3.8-flash-lite-tts",
+            useGeminiNeuralTts = prefs.getBoolean(KEY_USE_GEMINI_TTS, true),
+            geminiNeuralVoice = neuralVoice,
             language = language,
             voicePreset = voicePreset,
             selectedVoiceName = prefs.getString(KEY_SELECTED_VOICE, "") ?: "",
@@ -61,7 +74,10 @@ class JarvisStorage(context: Context) {
             .putString(KEY_BOSS_NAME, settings.bossName.trim().ifBlank { "Boss" })
             .putString(KEY_WAKE_WORD, settings.wakeWord.trim().lowercase().ifBlank { "jarvis" })
             .putString(KEY_API_ENCRYPTED, encryptedKey)
-            .putString(KEY_GEMINI_MODEL, settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" })
+            .putString(KEY_GEMINI_MODEL, settings.geminiModel.trim().ifBlank { "gemini-flash-latest" })
+            .putString(KEY_GEMINI_TTS_MODEL, settings.geminiTtsModel.trim().ifBlank { "gemini-3.8-flash-lite-tts" })
+            .putBoolean(KEY_USE_GEMINI_TTS, settings.useGeminiNeuralTts)
+            .putString(KEY_GEMINI_NEURAL_VOICE, settings.geminiNeuralVoice.voiceId)
             .putString(KEY_LANGUAGE, settings.language.code)
             .putString(KEY_VOICE_PRESET, settings.voicePreset.code)
             .putString(KEY_SELECTED_VOICE, settings.selectedVoiceName)
@@ -260,6 +276,9 @@ class JarvisStorage(context: Context) {
         private const val KEY_WAKE_WORD = "wake_word"
         private const val KEY_API_ENCRYPTED = "gemini_api_key_enc"
         private const val KEY_GEMINI_MODEL = "gemini_model"
+        private const val KEY_GEMINI_TTS_MODEL = "gemini_tts_model"
+        private const val KEY_USE_GEMINI_TTS = "use_gemini_neural_tts"
+        private const val KEY_GEMINI_NEURAL_VOICE = "gemini_neural_voice"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_VOICE_PRESET = "voice_preset"
         private const val KEY_SELECTED_VOICE = "selected_voice"
